@@ -629,6 +629,7 @@ Views['yazi-duzenle'] = async main => {
   const blocks = await guard(() => Store.getJSON(a.icerik), 'Yazı açılıyor…');
   if (!blocks) { main.innerHTML = '<div class="card warn"><p>Yazının içeriği okunamadı.</p><a class="btn" href="#yazilar">Geri dön</a></div>'; return; }
   let dirty = false, havuz = null, konular = [];
+  const arama = { q: '', sonuc: [], isaretli: [], durum: '' };
   const dolgu = () => blocks.find(b => b.type === 'imagefill');
   const havuzuHazirla = async () => { if (!havuz) { konular = gorselKonulari(a, blocks); havuz = await gorselAdaylari(konular); } return havuz; };
   const siradaki = () => { const kullanilan = new Set([...(dolgu() ? dolgu().items : []), ...blocks.filter(b => b.type === 'image')].map(i => i.aday).filter(Boolean)); return (havuz || []).find(x => !kullanilan.has(x.id) && !x.denendi); };
@@ -652,8 +653,13 @@ Views['yazi-duzenle'] = async main => {
     <div id="dolgu">${dolgu().items.map((it, k) => `<div class="imgrow" data-k="${k}"><div class="thumb" data-blob="${esc(it.blob)}"></div>
       <div class="grow"><label>Görsel alt yazısı<input data-f="dcaption" value="${esc(it.caption || '')}"></label>${it.kaynak ? `<small><a href="${esc(it.kaynak)}" target="_blank" rel="noopener">Kaynak sayfası (Wikimedia Commons)</a></small>` : ''}</div>
       <div class="col"><button class="btn small" data-act="degistir">Görseli değiştir</button><button class="btn small ghost" data-act="drm">Görseli kaldır</button></div></div>`).join('')}</div>` : ''}
-    <div class="row"><button class="btn primary" id="e-oto">Görsel ekle</button><label class="btn">Kendi görselimi yükle<input type="file" id="e-img" accept="image/*" hidden></label>
-      <label class="btn">Word dosyasını değiştir<input type="file" id="e-word" accept=".docx" hidden></label></div>
+    <div class="row"><button class="btn primary" id="e-oto">Görsel ekle</button><label class="btn">Kendi görselimi yükle<input type="file" id="e-img" accept="image/*" hidden></label></div>
+    <div class="form"><label>Kelimeyle görsel ara<input id="e-ara-q" placeholder="Örnek: Selime Katedrali Aksaray" value="${esc(arama.q)}"></label>
+      <small>"Görsel ekle" yazıya uygun fotoğraf bulamazsa ya da çıkanlar ilgisizse konuyu buraya kendiniz yazın.</small></div>
+    <div class="row"><button class="btn" id="e-ara">Bu kelimeyle ara</button></div>
+    <p class="meta" id="e-ara-durum" role="status"></p>
+    <div id="e-ara-sonuc" class="covers"></div>
+    <div class="row"><label class="btn">Word dosyasını değiştir<input type="file" id="e-word" accept=".docx" hidden></label></div>
     ${(a.surumler || []).length ? `<h2>Önceki sürümler</h2><ul class="plain">${a.surumler.map((s, i) => `<li>${new Date(s.t).toLocaleString('tr-TR')} — ${esc(s.baslik)} <button class="btn small" data-surum="${i}">Bu sürüme dön</button></li>`).join('')}</ul>` : ''}
     <div class="row"><button class="btn primary" id="e-kaydet">Kaydet</button><button class="btn" id="e-onizle">Mizanpajı yeniden oluştur ve ön izle</button>
       <a class="btn ghost" href="#yazilar">Geri dön</a><button class="btn danger" id="e-sil">Yazıyı sil</button></div></section>`;
@@ -682,36 +688,72 @@ Views['yazi-duzenle'] = async main => {
         d.items[k] = yeni; dirty = true; draw(); toast('Görsel değiştirildi. Kaydetmeyi unutmayın.');
       };
     });
+    /* Görselleri yerleştirir: önce metnin içine (yeni sayfa açtırmadan), kalanları yazı sonundaki boşluk için. */
+    const yerlestir = async (al, elle) => {
+      const ps = paras().filter(x => x.b.type === 'par');
+      const kelime = ps.reduce((n, x) => n + (x.b.runs || []).map(r => r.t || '').join('').split(/\s+/).length, 0);
+      const mevcut = blocks.filter(b => b.type === 'image' && b.oto).length;
+      const ust = elle ? Math.min(3, Math.max(0, ps.length - 1)) : Math.min(3, Math.floor(kelime / 350), Math.max(0, ps.length - 1));
+      const hedef = Math.max(0, ust - mevcut);
+      const sayfaSay = async () => { const r = await buildArticlePreview({ baslik: a.baslik, yazarId: a.yazarId, yazarAd: a.yazarAd, sayi: a.sayi, _blocks: blocks }); return (r.svg.match(/class="typst-page"/g) || []).length; };
+      const taban = hedef > 0 ? await sayfaSay() : 0;
+      const yeni = []; let sigmadi = false, bekleyen = null;
+      for (let j = 0; j < hedef; j++) {
+        const it = await al(); if (!it) break;
+        const hedefPar = ps[Math.min(ps.length - 1, Math.round((j + 1) * ps.length / (hedef + 1)) - 1)].b;
+        const blok = { type: 'image', oto: true, ...it };
+        blocks.splice(blocks.indexOf(hedefPar) + 1, 0, blok);
+        if (await sayfaSay() > taban) { blocks.splice(blocks.indexOf(blok), 1); sigmadi = true; bekleyen = it; break; }
+        yeni.push(it);
+      }
+      const d = dolgu() || { type: 'imagefill', items: [] }; let son = 0;
+      while (d.items.length < 2) { const it = bekleyen || await al(); bekleyen = null; if (!it) break; d.items.push(it); son++; }
+      if (bekleyen) await Store.delBlob(bekleyen.blob).catch(() => { });
+      if (son && !blocks.includes(d)) blocks.push(d);
+      return { ic: yeni.length, son, sigmadi };
+    };
+    const sonucBildir = res => {
+      dirty = true; draw(); toast(`${res.ic} görsel metnin içine, ${res.son} görsel yazı sonundaki boşluk için eklendi.${res.sigmadi ? ' Daha fazlası yazıya yeni sayfa ekleteceği için metnin içine konmadı.' : ''} "Mizanpajı yeniden oluştur ve ön izle" ile sayfayı görün, sonra kaydedin.`);
+    };
     $('#e-oto').onclick = async () => {
       const res = await guard(async () => {
         await havuzuHazirla();
-        const al = async () => { for (;;) { const x = siradaki(); if (!x) return null; x.denendi = true; try { return await adayIndir(x); } catch (err) { } } };
-        /* Metnin içine: uzunluğa göre en fazla üç görsel, paragraflar arasına eşit aralıkla dağıtılır. */
-        const ps = paras().filter(x => x.b.type === 'par');
-        const kelime = ps.reduce((n, x) => n + (x.b.runs || []).map(r => r.t || '').join('').split(/\s+/).length, 0);
-        const hedef = Math.max(0, Math.min(3, Math.floor(kelime / 350), ps.length - 1) - blocks.filter(b => b.type === 'image' && b.oto).length);
-        /* Her görselden sonra mizanpaj denenir: görsel yazıya yeni sayfa ekletiyorsa geri alınır. */
-        const sayfaSay = async () => { const r = await buildArticlePreview({ baslik: a.baslik, yazarId: a.yazarId, yazarAd: a.yazarAd, sayi: a.sayi, _blocks: blocks }); return (r.svg.match(/class="typst-page"/g) || []).length; };
-        const taban = hedef > 0 ? await sayfaSay() : 0;
-        const yeni = []; let sigmadi = false;
-        for (let j = 0; j < hedef; j++) {
-          const it = await al(); if (!it) break;
-          const hedefPar = ps[Math.min(ps.length - 1, Math.round((j + 1) * ps.length / (hedef + 1)) - 1)].b;
-          const blok = { type: 'image', oto: true, ...it };
-          blocks.splice(blocks.indexOf(hedefPar) + 1, 0, blok);
-          if (await sayfaSay() > taban) { blocks.splice(blocks.indexOf(blok), 1); await Store.delBlob(it.blob).catch(() => { }); sigmadi = true; break; }
-          yeni.push(it);
-        }
-        /* Yazı sonuna: sayfada kalan boşluğu dolduracak en fazla iki görsel. */
-        const d = dolgu() || { type: 'imagefill', items: [] }; let son = 0;
-        while (d.items.length < 2) { const it = await al(); if (!it) break; d.items.push(it); son++; }
-        if (son && !blocks.includes(d)) blocks.push(d);
-        return { ic: yeni.length, son, sigmadi };
+        return yerlestir(async () => { for (;;) { const x = siradaki(); if (!x) return null; x.denendi = true; try { return await adayIndir(x); } catch (err) { } } }, false);
       }, 'Yazıya uygun görseller aranıyor…');
       if (!res) return;
-      if (!res.ic && !res.son) return toast((dolgu() && dolgu().items.length >= 2) ? 'Bu yazıya eklenebilecek görsellerin hepsi eklenmiş. Değiştirmek için "Görseli değiştir" düğmesini kullanın.' : 'Bu yazının konusuna uygun serbest lisanslı fotoğraf bulunamadı (aranan: ' + konular.slice(0, 3).join(', ') + '). Kendi görselinizi yükleyebilirsiniz.', 'err');
-      dirty = true; draw(); toast(`${res.ic} görsel metnin içine, ${res.son} görsel yazı sonundaki boşluk için eklendi.${res.sigmadi ? ' Daha fazlası yazıya yeni sayfa ekleteceği için konmadı.' : ''} "Mizanpajı yeniden oluştur ve ön izle" ile sayfayı görün, sonra kaydedin.`);
+      if (!res.ic && !res.son) return toast((dolgu() && dolgu().items.length >= 2) ? 'Bu yazıya eklenebilecek görsellerin hepsi eklenmiş. Değiştirmek için "Görseli değiştir" düğmesini ya da aşağıdaki kelimeyle aramayı kullanın.' : 'Bu yazının konusuna uygun serbest lisanslı fotoğraf bulunamadı (aranan: ' + konular.slice(0, 3).join(', ') + '). Aşağıdan kendi kelimenizle arayın ya da kendi görselinizi yükleyin.', 'err');
+      sonucBildir(res);
     };
+    /* Kelimeyle arama: editör konuyu kendi yazar, sonuçlardan seçer. */
+    const cizArama = () => {
+      const host = $('#e-ara-sonuc'), durum = $('#e-ara-durum'); if (!host) return;
+      durum.textContent = arama.durum || '';
+      host.innerHTML = arama.sonuc.map(x => `<figure class="cover"><img src="${esc(x.kucuk)}" alt="${esc(x.baslik)}" loading="lazy" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px"><figcaption><label><input type="checkbox" data-foto="${esc(x.id)}"${arama.isaretli.includes(x.id) ? ' checked' : ''}> <b>${esc(x.baslik.slice(0, 60))}</b></label><small>${esc(x.aciklama)}</small><small>${esc(x.yazar.slice(0, 60))} · ${esc(x.lisans)} · <a href="${esc(x.sayfa)}" target="_blank" rel="noopener">kaynak</a></small></figcaption></figure>`).join('')
+        + (arama.sonuc.length ? '<div class="row" style="grid-column:1/-1"><button class="btn primary" id="e-ara-ekle">İşaretli görselleri yazıya ekle</button></div>' : '');
+      $$('[data-foto]', host).forEach(c => c.onchange = () => { if (c.checked) { if (arama.isaretli.length >= 5) { c.checked = false; return toast('En fazla 5 görsel işaretleyebilirsiniz.', 'err'); } arama.isaretli.push(c.dataset.foto); } else arama.isaretli = arama.isaretli.filter(i => i !== c.dataset.foto); });
+      const ekle = $('#e-ara-ekle'); if (ekle) ekle.onclick = async () => {
+        const sec = arama.sonuc.filter(x => arama.isaretli.includes(x.id)); if (!sec.length) return toast('Önce eklemek istediğiniz görselleri işaretleyin.', 'err');
+        const kuyruk = [...sec];
+        const res = await guard(() => yerlestir(async () => { for (;;) { const x = kuyruk.shift(); if (!x) return null; x.denendi = true; try { return await adayIndir(x); } catch (err) { } } }, true), 'Görseller yazıya yerleştiriliyor…');
+        if (!res) return;
+        const kalan = sec.length - res.ic - res.son;
+        if (!res.ic && !res.son) return toast('Görseller yerleştirilemedi: yazı sonundaki boşluk için zaten iki görsel var ve metnin içine yeni sayfa açmadan sığmıyor. Önce bir görseli kaldırın.', 'err');
+        arama.isaretli = []; sonucBildir(res); if (kalan > 0) toast(kalan + ' görsel yer olmadığı için eklenmedi.', 'err');
+      };
+    };
+    $('#e-ara').onclick = async () => {
+      const q = $('#e-ara-q').value.trim(); arama.q = q; if (!q) return toast('Aranacak kelimeyi yazın.', 'err');
+      arama.durum = 'Aranıyor…'; arama.sonuc = []; cizArama();
+      try { arama.sonuc = (await Commons.search(q)).filter(x => x.w >= x.h * 0.9); } catch (x) { console.error(x); arama.durum = 'Arama yapılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.'; return cizArama(); }
+      arama.isaretli = [];
+      arama.durum = arama.sonuc.length ? `"${q}" için ${arama.sonuc.length} fotoğraf bulundu. Eklemek istediklerinizi işaretleyin (en fazla 5).` : `"${q}" için uygun fotoğraf bulunamadı. Daha kısa bir konu (yalnızca yer ya da kişi adı) ya da İngilizce yazımıyla deneyin.`;
+      /* "Görseli değiştir" de artık bu aramanın sonuçlarını kullanır. */
+      if (arama.sonuc.length) { havuz = arama.sonuc.map(x => ({ ...x, konu: q })); konular = [q]; }
+      cizArama();
+    };
+    $('#e-ara-q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#e-ara').click(); } };
+    $('#e-ara-q').oninput = e => { arama.q = e.target.value; };
+    cizArama();
     $('#e-img').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       const id = await guard(async () => Store.putBlob(await toJpeg(f), 'image/jpeg'), 'Görsel yükleniyor…');
