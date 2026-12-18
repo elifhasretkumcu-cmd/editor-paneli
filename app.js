@@ -350,7 +350,8 @@ Views['yazi-yukle'] = main => {
   main.innerHTML = `<h1>Yeni Yazı Yükle</h1>
   <label class="drop" id="drop"><input type="file" id="docx" accept=".docx,.doc" multiple>
     <b>Word dosyası yükle</b><span>Dosyaları buraya sürükleyin veya tıklayıp seçin. Birden fazla dosya seçebilirsiniz.</span></label>
-  <div id="pending"></div>`;
+  <div id="pending"></div>
+  <div id="yukle-ozet"></div>`;
   const input = $('#docx'), drop = $('#drop');
   input.onchange = () => { addFiles([...input.files]); input.value = ''; };
   drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
@@ -377,8 +378,22 @@ function authorOptions(sel) {
   return '<option value="">— Yazar seçin —</option>' + State.authors.filter(a => !a.arsiv || a.id === sel).map(a => `<option value="${esc(a.id)}"${a.id === sel ? ' selected' : ''}>${esc(a.ad)}</option>`).join('');
 }
 const catOptions = sel => '<option value="">— Kategori seçin —</option>' + State.ayar.kategoriler.map(k => `<option${k === sel ? ' selected' : ''}>${esc(k)}</option>`).join('');
+/* Yükleme sayfasının altındaki özet: etkin sayıdaki yazıların onay durumu ve yazarları. */
+function drawOzet() {
+  const host = $('#yukle-ozet'); if (!host) return;
+  const no = State.aktifSayi, arts = articlesOf(no);
+  const onayli = arts.filter(a => ['Onaylandı', 'Yayına Hazır', 'Yayınlandı'].includes(a.durum));
+  const bekleyen = arts.filter(a => !['Onaylandı', 'Yayına Hazır', 'Yayınlandı'].includes(a.durum));
+  const satir = a => `<li><b>${esc(a.baslik)}</b> — ${esc((authorById(a.yazarId) || {}).ad || a.yazarAd || 'Yazar seçilmedi')} <small class="meta">(${esc(a.durum)})</small></li>`;
+  host.innerHTML = `<section class="card" id="ozet-kart"><h2>${esc(no)}. sayıdaki yazılar</h2>
+    <p><b id="ozet-onayli">${onayli.length}</b> onaylanmış yazı · <b id="ozet-bekleyen">${bekleyen.length}</b> onay bekleyen yazı${State.pending.length ? ` · <b>${State.pending.length}</b> yüklendi, henüz kaydedilmedi` : ''}</p>
+    ${onayli.length ? `<h3>Onaylanmış yazılar</h3><ol>${onayli.map(satir).join('')}</ol>` : ''}
+    ${bekleyen.length ? `<h3>Onay bekleyen yazılar</h3><ol>${bekleyen.map(satir).join('')}</ol>` : ''}
+    ${arts.length ? '<div class="row"><a class="btn" href="#yazilar">Yazıları Yönet</a></div>' : '<p class="meta">Bu sayıya henüz yazı kaydedilmedi.</p>'}</section>`;
+}
 function drawPending() {
   const host = $('#pending'); if (!host) return;
+  drawOzet();
   host.innerHTML = State.pending.map(p => `
   <section class="card" data-pid="${p.pid}">
     <h2>${esc(p.file.name)}</h2>
