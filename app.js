@@ -655,7 +655,7 @@ Views['yazi-duzenle'] = async main => {
       <div class="col"><button class="btn small" data-act="degistir">Görseli değiştir</button><button class="btn small ghost" data-act="drm">Görseli kaldır</button></div></div>`).join('')}</div>` : ''}
     <div class="row"><button class="btn primary" id="e-oto">Görsel ekle</button><label class="btn">Kendi görselimi yükle<input type="file" id="e-img" accept="image/*" hidden></label></div>
     <div class="form"><label>Kelimeyle görsel ara<input id="e-ara-q" placeholder="Örnek: Selime Katedrali Aksaray" value="${esc(arama.q)}"></label>
-      <small>"Görsel ekle" yazıya uygun fotoğraf bulamazsa ya da çıkanlar ilgisizse konuyu buraya kendiniz yazın.</small></div>
+      <small>"Görsel ekle" yazıya uygun fotoğraf bulamazsa ya da çıkanlar ilgisizse konuyu buraya kendiniz yazın. Türkçe yazmanız yeterli; İngilizce karşılığıyla da aranır.</small></div>
     <div class="row"><button class="btn" id="e-ara">Bu kelimeyle ara</button></div>
     <p class="meta" id="e-ara-durum" role="status"></p>
     <div id="e-ara-sonuc" class="covers"></div>
@@ -746,7 +746,7 @@ Views['yazi-duzenle'] = async main => {
       arama.durum = 'Aranıyor…'; arama.sonuc = []; cizArama();
       try { arama.sonuc = (await Commons.search(q)).filter(x => x.w >= x.h * 0.9); } catch (x) { console.error(x); arama.durum = 'Arama yapılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.'; return cizArama(); }
       arama.isaretli = [];
-      arama.durum = arama.sonuc.length ? `"${q}" için ${arama.sonuc.length} fotoğraf bulundu. Eklemek istediklerinizi işaretleyin (en fazla 5).` : `"${q}" için uygun fotoğraf bulunamadı. Daha kısa bir konu (yalnızca yer ya da kişi adı) ya da İngilizce yazımıyla deneyin.`;
+      arama.durum = arama.sonuc.length ? `${arama.sonuc.length} fotoğraf bulundu (aranan: ${Commons.son.join(' · ')}). Eklemek istediklerinizi işaretleyin (en fazla 5).` : `Uygun fotoğraf bulunamadı (aranan: ${Commons.son.join(' · ')}). Daha kısa bir konu (yalnızca yer ya da kişi adı) yazıp tekrar deneyin.`;
       /* "Görseli değiştir" de artık bu aramanın sonuçlarını kullanır. */
       if (arama.sonuc.length) { havuz = arama.sonuc.map(x => ({ ...x, konu: q })); konular = [q]; }
       cizArama();
@@ -819,7 +819,37 @@ async function saveIssue(is) {
 const Commons = {
   api: 'https://commons.wikimedia.org/w/api.php',
   strip(h) { const d = document.createElement('div'); d.innerHTML = String(h || ''); return (d.textContent || '').replace(/\s+/g, ' ').trim(); },
+  /* Türkçe yazılan konu İngilizce karşılığıyla da aranır: önce küçük bir sözlük, sonra Türkçe Vikipedi'deki maddenin İngilizce adı. */
+  sozluk: [['yeraltı şehri', 'Underground City'], ['katedrali', 'Cathedral'], ['katedral', 'Cathedral'], ['manastırı', 'Monastery'], ['manastır', 'Monastery'], ['kilisesi', 'Church'], ['kilise', 'Church'], ['camii', 'Mosque'], ['camisi', 'Mosque'], ['cami', 'Mosque'], ['mescidi', 'Mosque'], ['kalesi', 'Castle'], ['kale', 'Castle'], ['kervansarayı', 'Caravanserai'], ['kervansaray', 'Caravanserai'], ['hanı', 'Han Caravanserai'], ['medresesi', 'Madrasa'], ['medrese', 'Madrasa'], ['türbesi', 'Tomb'], ['türbe', 'Tomb'], ['kümbeti', 'Tomb'], ['köprüsü', 'Bridge'], ['köprü', 'Bridge'], ['müzesi', 'Museum'], ['müze', 'Museum'], ['höyüğü', 'Höyük Mound'], ['minaresi', 'Minaret'], ['minare', 'Minaret'], ['sarayı', 'Palace'], ['saray', 'Palace'], ['hamamı', 'Hammam'], ['hamam', 'Hammam'], ['çarşısı', 'Bazaar'], ['çarşı', 'Bazaar'], ['vadisi', 'Valley'], ['vadi', 'Valley'], ['kanyonu', 'Canyon'], ['dağı', 'Mountain'], ['dağları', 'Mountains'], ['gölü', 'Lake'], ['göl', 'Lake'], ['nehri', 'River'], ['ırmağı', 'River'], ['çayı', 'River'], ['şelalesi', 'Waterfall'], ['ovası', 'Plain'], ['köyü', 'Village'], ['kasabası', 'Town'], ['çeşmesi', 'Fountain'], ['kulesi', 'Tower'], ['surları', 'Walls'], ['kalıntıları', 'Ruins'], ['harabeleri', 'Ruins'], ['antik kenti', 'Ancient City'], ['kaya kiliseleri', 'Rock Churches'], ['peribacaları', 'Fairy Chimneys'], ['halısı', 'Carpet'], ['kilimi', 'Kilim'], ['selçuklu', 'Seljuk'], ['osmanlı', 'Ottoman'], ['kapadokya', 'Cappadocia'], ['tuz gölü', 'Lake Tuz']],
+  cevir(q) {
+    let out = ' ' + q + ' ', degisti = false;
+    for (const [tr, en] of [...this.sozluk].sort((x, y) => y[0].length - x[0].length)) {
+      if (out.toLocaleLowerCase('tr').match(new RegExp('\\s' + tr.replace(/\s+/g, '\\s+') + '\\s', 'u'))) { const low = out.toLocaleLowerCase('tr'), i = low.search(new RegExp('\\s' + tr.replace(/\s+/g, '\\s+') + '\\s', 'u')); const m = low.slice(i).match(new RegExp('^\\s' + tr.replace(/\s+/g, '\\s+'), 'u')); out = out.slice(0, i + 1) + en + out.slice(i + m[0].length); degisti = true; }
+    }
+    return degisti ? out.replace(/\s+/g, ' ').trim() : '';
+  },
+  async vikiIngilizce(q) {
+    try {
+      const u = 'https://tr.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', format: 'json', origin: '*', generator: 'search', gsrsearch: q, gsrlimit: '1', prop: 'langlinks', lllang: 'en', lllimit: '1' });
+      const r = await fetch(u); if (!r.ok) return '';
+      const j = await r.json(), p = Object.values((j.query && j.query.pages) || {})[0];
+      return (p && p.langlinks && p.langlinks[0] && p.langlinks[0]['*']) || '';
+    } catch (e) { return ''; }
+  },
+  son: [],
   async search(q) {
+    const adaylar = [q, this.cevir(q), await this.vikiIngilizce(q)].map(x => String(x || '').trim()).filter(Boolean);
+    const konular = adaylar.filter((x, i) => adaylar.findIndex(y => y.toLocaleLowerCase('tr') === x.toLocaleLowerCase('tr')) === i);
+    const listeler = []; let hata = null;
+    for (const k of konular) { try { listeler.push(await this.ara(k)); } catch (e) { hata = e; listeler.push([]); } }
+    if (hata && listeler.every(l => !l.length)) throw hata;
+    this.son = konular;
+    /* Sonuçlar sırayla karıştırılır: her aramadan birer birer, yinelenenler atılır. */
+    const out = [], gor = new Set();
+    for (let i = 0; out.length < 40 && listeler.some(l => i < l.length); i++) for (const l of listeler) { const x = l[i]; if (x && !gor.has(x.id)) { gor.add(x.id); out.push(x); } }
+    return out;
+  },
+  async ara(q) {
     const u = this.api + '?' + new URLSearchParams({ action: 'query', format: 'json', origin: '*', generator: 'search', gsrsearch: q + ' filetype:bitmap -incategory:"AI-generated images"', gsrnamespace: '6', gsrlimit: '40', prop: 'imageinfo', iiprop: 'url|extmetadata|size|mime', iiurlwidth: '480' });
     const r = await fetch(u); if (!r.ok) throw new Error('Arama yapılamadı (' + r.status + ').');
     const j = await r.json(), pages = Object.values((j.query && j.query.pages) || {}).sort((x, y) => (x.index || 0) - (y.index || 0));
@@ -899,9 +929,9 @@ Views.kapak = main => {
     const q = $('#d-ara-q').value.trim(); if (!q) return toast('Aranacak konuyu yazın.', 'err');
     const durum = $('#d-ara-durum'), host = $('#d-ara-sonuc'); durum.textContent = 'Aranıyor…'; host.innerHTML = '';
     try { sonuc = await Commons.search(q); } catch (x) { console.error(x); durum.textContent = 'Arama yapılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.'; return; }
-    if (!sonuc.length) { durum.textContent = 'Bu konu için uygun fotoğraf bulunamadı. Daha kısa bir konu (kişi ya da yer adı) yazıp tekrar deneyin; İngilizce yazım da sonuç verebilir.'; return; }
+    if (!sonuc.length) { durum.textContent = 'Bu konu için uygun fotoğraf bulunamadı (aranan: ' + Commons.son.join(' · ') + '). Daha kısa bir konu (yalnızca kişi ya da yer adı) yazıp tekrar deneyin.'; return; }
     isaretli = sonuc.slice(0, 5).map(x => x.id);
-    durum.textContent = `${sonuc.length} fotoğraf bulundu. İlk beşi işaretlendi; istediğinizi değiştirin (en fazla 5).`;
+    durum.textContent = `${sonuc.length} fotoğraf bulundu (aranan: ${Commons.son.join(' · ')}). İlk beşi işaretlendi; istediğinizi değiştirin (en fazla 5).`;
     host.innerHTML = sonuc.map(x => `<figure class="cover"><img src="${esc(x.kucuk)}" alt="${esc(x.baslik)}" loading="lazy" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px"><figcaption><label><input type="checkbox" data-foto="${esc(x.id)}"${isaretli.includes(x.id) ? ' checked' : ''}> <b>${esc(x.baslik.slice(0, 60))}</b></label><small>${esc(x.aciklama)}</small><small>${esc(x.yazar.slice(0, 60))} · ${esc(x.lisans)} · <a href="${esc(x.sayfa)}" target="_blank" rel="noopener">kaynak</a></small></figcaption></figure>`).join('') + ekleBtn();
     $$('[data-foto]', host).forEach(c => c.onchange = () => { if (c.checked) { if (isaretli.length >= 5) { c.checked = false; return toast('En fazla 5 fotoğraf işaretleyebilirsiniz.', 'err'); } isaretli.push(c.dataset.foto); } else isaretli = isaretli.filter(i => i !== c.dataset.foto); });
     $('#d-ara-ekle').onclick = async () => {
