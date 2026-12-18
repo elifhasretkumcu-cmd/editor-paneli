@@ -70,7 +70,47 @@
     place(top + center, dy: 224.6 * u, text(size: 20 * u, weight: "bold", style: "italic", art.author))
   }))
   for b in art.blocks {
-    if b.type == "image" {
+    if b.type == "imagefill" {
+      // Yazı sonundaki boşluğu dolduran görseller. Sıfır yükseklikli bir kutudan mutlak konumla çizilir:
+      // metnin akışını değiştirmez, yeni sayfa açmaz. Önce bulunduğu sütunun kalanını, sol sütundaysa sağ sütunu da doldurur.
+      block(width: 100%, height: 0pt, spacing: 0pt, context {
+        let pos = here().position()
+        let heads = query(label("yazi-" + str(idx)))
+        let first-page = heads.len() > 0 and heads.first().location().page() == here().page()
+        let top-y = if first-page { (176 + 305.6 + 6) * u } else { 176 * u }
+        let bottom-y = 1683.75 * u - 118.6 * u
+        let col-w = 426.3 * u
+        let right-x = 644.9 * u
+        let gap = 10 * u
+        let cap-h = 30 * u
+        let items = b.items
+        let draw(list, total, dx, dy) = place(top + left, dx: dx, dy: dy, block(width: col-w, height: total, {
+          let n = list.len()
+          let h = (total - (n - 1) * gap) / n - cap-h
+          for (k, it) in list.enumerate() {
+            if k > 0 { v(gap) }
+            block(width: 100%, height: h, clip: true, spacing: 0pt, image(it.src, width: 100%, height: h, fit: "cover"))
+            block(width: 100%, height: cap-h, spacing: 0pt, clip: true, align(center + horizon, {
+              set par(justify: false, leading: 0.3em)
+              text(size: 8.5 * u, style: "italic", it.at("caption", default: ""))
+            }))
+          }
+        }))
+        let lead = 16 * u
+        let rem = bottom-y - pos.y - lead
+        let left-col = pos.x < 1190.25 * u / 2
+        let used = 0
+        if rem >= 170 * u and items.len() > 0 {
+          let k = if rem > 760 * u and items.len() >= 2 { 2 } else { 1 }
+          draw(items.slice(0, k), rem, 0pt, lead)
+          used = k
+        }
+        if left-col and items.len() > used {
+          let rest = items.slice(used, calc.min(items.len(), used + 2))
+          draw(rest, bottom-y - top-y, right-x - pos.x, top-y - pos.y)
+        }
+      })
+    } else if b.type == "image" {
       block(width: 100%, align(center, image(b.src, width: 100%)))
       if b.at("caption", default: "") != "" {
         align(center, text(weight: "bold", style: "italic", b.caption))

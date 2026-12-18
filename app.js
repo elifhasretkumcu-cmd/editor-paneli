@@ -196,7 +196,11 @@ async function articleForJob(a, images) {
   const blocks = a._blocks || await Store.getJSON(a.icerik) || [];
   const out = [];
   for (const b of blocks) {
-    if (b.type === 'image') {
+    if (b.type === 'imagefill') {
+      const items = [];
+      for (const it of b.items || []) { const bl = await Store.getBlob(it.blob); if (!bl) continue; const p = '/img/' + it.blob + '.jpg'; images.set(p, bl.bytes); items.push({ src: p, caption: it.caption || '' }); }
+      if (items.length) out.push({ type: 'imagefill', items });
+    } else if (b.type === 'image') {
       if (b.gizli) continue;
       const bl = b._bytes ? { bytes: b._bytes } : await Store.getBlob(b.blob);
       if (!bl) continue;
@@ -593,13 +597,41 @@ Views.yazilar = main => {
 };
 
 /* --- Yazı düzenle --- */
+/* Yazının içeriğinden arama konuları çıkarır: başlık ve metinde en çok geçen özel adlar. Yapay zekâ kullanılmaz. */
+function gorselKonulari(a, blocks) {
+  const temiz = t => String(t || '').replace(/['’‘]\p{L}+/gu, ' ').replace(/[“”"'’‘():;!?…\-–—.,]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const metin = blocks.filter(b => b.type === 'par' || b.type === 'heading').map(b => (b.runs || []).map(r => r.t || '').join('')).join('\n');
+  const say = new Map();
+  const re = /(?<![.!?…:\n“"]\s{0,3})(?<=\s)(\p{Lu}[\p{Ll}’']{2,}(?:\s+\p{Lu}[\p{Ll}’']{2,}){0,2})/gu;
+  for (const m of metin.matchAll(re)) { const k = temiz(m[1]); if (k.length >= 4) say.set(k, (say.get(k) || 0) + 1); }
+  const adlar = [...say.entries()].filter(e => e[1] >= 2).sort((x, y) => y[1] - x[1] || y[0].length - x[0].length).slice(0, 6).map(e => e[0]);
+  const out = []; for (const k of [temiz(a.baslik), ...adlar]) if (k && !out.some(o => o.toLocaleLowerCase('tr') === k.toLocaleLowerCase('tr'))) out.push(k);
+  return out;
+}
+async function gorselAdaylari(konular, enAz = 8) {
+  const out = [];
+  for (const k of konular) {
+    let r = []; try { r = await Commons.search(k); } catch (e) { console.warn('görsel arama', e); }
+    for (const x of r) if (x.w >= x.h * 0.9 && !out.some(o => o.id === x.id)) out.push({ ...x, konu: k });
+    if (out.length >= enAz) break;
+  }
+  return out;
+}
+async function adayIndir(x) {
+  let r = await fetch(x.buyuk).catch(() => null); if ((!r || !r.ok) && x.orijinal !== x.buyuk) r = await fetch(x.orijinal).catch(() => null);
+  if (!r || !r.ok) throw new Error('Görsel indirilemedi.');
+  return { blob: await Store.putBlob(await toJpeg(await r.blob(), 1800, 0.86), 'image/jpeg'), caption: `${x.baslik.slice(0, 70)} — Fotoğraf: ${x.yazar.slice(0, 50)} / Wikimedia Commons (${x.lisans})`, kaynak: x.sayfa, aday: x.id };
+}
 Views['yazi-duzenle'] = async main => {
   const a = State.articles.find(x => x.id === State.editArticle);
   if (!a) { nav('#yazilar'); return; }
   main.innerHTML = '<p>Yükleniyor…</p>';
   const blocks = await guard(() => Store.getJSON(a.icerik), 'Yazı açılıyor…');
   if (!blocks) { main.innerHTML = '<div class="card warn"><p>Yazının içeriği okunamadı.</p><a class="btn" href="#yazilar">Geri dön</a></div>'; return; }
-  let dirty = false;
+  let dirty = false, havuz = null, konular = [];
+  const dolgu = () => blocks.find(b => b.type === 'imagefill');
+  const havuzuHazirla = async () => { if (!havuz) { konular = gorselKonulari(a, blocks); havuz = await gorselAdaylari(konular); } return havuz; };
+  const siradaki = () => { const kullanilan = new Set((dolgu() ? dolgu().items : []).map(i => i.aday)); return (havuz || []).find(x => !kullanilan.has(x.id) && !x.denendi); };
   const paras = () => blocks.map((b, i) => ({ b, i })).filter(x => x.b.type === 'par' || x.b.type === 'heading');
   const draw = () => {
     main.innerHTML = `<h1>Yazıyı Düzenle</h1>
@@ -615,24 +647,51 @@ Views['yazi-duzenle'] = async main => {
     <div id="imgs">${blocks.map((b, i) => b.type !== 'image' ? '' : `<div class="imgrow" data-i="${i}"><div class="thumb" data-blob="${esc(b.blob)}"></div>
       <div class="grow"><label>Görsel alt yazısı<input data-f="caption" value="${esc(b.caption || '')}"></label>
         <small>Konum: ${i === 0 ? 'yazının başında' : paras().filter(p => p.i < i).length + '. paragraftan sonra'}</small></div>
-      <div class="col"><button class="btn small" data-act="up">Yukarı al</button><button class="btn small" data-act="down">Aşağı al</button><button class="btn small ghost" data-act="rm">Görseli kaldır</button></div></div>`).join('') || '<p class="meta">Bu yazıda görsel yok.</p>'}</div>
-    <div class="row"><label class="btn">Görsel ekle<input type="file" id="e-img" accept="image/*" hidden></label>
+      <div class="col"><button class="btn small" data-act="up">Yukarı al</button><button class="btn small" data-act="down">Aşağı al</button><button class="btn small ghost" data-act="rm">Görseli kaldır</button></div></div>`).join('') || (dolgu() ? '' : '<p class="meta">Bu yazıda görsel yok.</p>')}</div>
+    ${dolgu() ? `<h3>Yazı sonuna eklenen görseller</h3><p class="meta">Bu görseller yazının bittiği sayfada kalan boşluğu dolduracak boyutta yerleştirilir; boşluğa göre biri ya da birkaçı kullanılır. Yazı sayfayı tam dolduruyorsa boşluk olmadığı için görsel yerleştirilmez. Fotoğrafın konuyu gerçekten gösterdiğini kaynağından kontrol edin.</p>
+    <div id="dolgu">${dolgu().items.map((it, k) => `<div class="imgrow" data-k="${k}"><div class="thumb" data-blob="${esc(it.blob)}"></div>
+      <div class="grow"><label>Görsel alt yazısı<input data-f="dcaption" value="${esc(it.caption || '')}"></label>${it.kaynak ? `<small><a href="${esc(it.kaynak)}" target="_blank" rel="noopener">Kaynak sayfası (Wikimedia Commons)</a></small>` : ''}</div>
+      <div class="col"><button class="btn small" data-act="degistir">Görseli değiştir</button><button class="btn small ghost" data-act="drm">Görseli kaldır</button></div></div>`).join('')}</div>` : ''}
+    <div class="row"><button class="btn primary" id="e-oto">Görsel ekle</button><label class="btn">Kendi görselimi yükle<input type="file" id="e-img" accept="image/*" hidden></label>
       <label class="btn">Word dosyasını değiştir<input type="file" id="e-word" accept=".docx" hidden></label></div>
     ${(a.surumler || []).length ? `<h2>Önceki sürümler</h2><ul class="plain">${a.surumler.map((s, i) => `<li>${new Date(s.t).toLocaleString('tr-TR')} — ${esc(s.baslik)} <button class="btn small" data-surum="${i}">Bu sürüme dön</button></li>`).join('')}</ul>` : ''}
     <div class="row"><button class="btn primary" id="e-kaydet">Kaydet</button><button class="btn" id="e-onizle">Mizanpajı yeniden oluştur ve ön izle</button>
       <a class="btn ghost" href="#yazilar">Geri dön</a><button class="btn danger" id="e-sil">Yazıyı sil</button></div></section>`;
     $$('.thumb[data-blob]').forEach(async el => { const u = await blobUrl(el.dataset.blob); if (u) el.style.backgroundImage = `url("${u}")`; });
-    $$('.imgrow').forEach(row => {
+    $$('#imgs .imgrow').forEach(row => {
       const i = +row.dataset.i;
       $('[data-f=caption]', row).onchange = e => { blocks[i].caption = e.target.value.trim(); dirty = true; };
       $('[data-act=rm]', row).onclick = () => { blocks.splice(i, 1); dirty = true; draw(); };
       $('[data-act=up]', row).onclick = () => { if (i > 0) { [blocks[i - 1], blocks[i]] = [blocks[i], blocks[i - 1]]; dirty = true; draw(); } };
       $('[data-act=down]', row).onclick = () => { if (i < blocks.length - 1) { [blocks[i + 1], blocks[i]] = [blocks[i], blocks[i + 1]]; dirty = true; draw(); } };
     });
+    $$('#dolgu .imgrow').forEach(row => {
+      const k = +row.dataset.k, d = dolgu();
+      $('[data-f=dcaption]', row).onchange = e => { d.items[k].caption = e.target.value.trim(); dirty = true; };
+      $('[data-act=drm]', row).onclick = () => { d.items.splice(k, 1); if (!d.items.length) blocks.splice(blocks.indexOf(d), 1); dirty = true; draw(); };
+      $('[data-act=degistir]', row).onclick = async () => {
+        const yeni = await guard(async () => { await havuzuHazirla(); for (;;) { const x = siradaki(); if (!x) return null; x.denendi = true; try { return await adayIndir(x); } catch (err) { } } }, 'Başka bir görsel aranıyor…');
+        if (yeni === undefined) return;
+        if (!yeni) return toast('Bu yazı için başka uygun görsel bulunamadı. Kendi görselinizi yükleyebilirsiniz.', 'err');
+        d.items[k] = yeni; dirty = true; draw(); toast('Görsel değiştirildi. Kaydetmeyi unutmayın.');
+      };
+    });
+    $('#e-oto').onclick = async () => {
+      const res = await guard(async () => {
+        await havuzuHazirla();
+        const d = dolgu() || { type: 'imagefill', items: [] }, eklenen = [];
+        while (d.items.length < 4) { const x = siradaki(); if (!x) break; x.denendi = true; try { const it = await adayIndir(x); eklenen.push(it); d.items.push(it); } catch (err) { } }
+        if (eklenen.length && !blocks.includes(d)) blocks.push(d);
+        return { n: eklenen.length, dolu: d.items.length >= 4 };
+      }, 'Yazıya uygun görseller aranıyor…');
+      if (!res) return;
+      if (!res.n) return toast(res.dolu ? 'Yazı sonunda zaten dört görsel var. Değiştirmek için "Görseli değiştir" düğmesini kullanın.' : 'Bu yazının konusuna uygun serbest lisanslı fotoğraf bulunamadı (aranan: ' + konular.slice(0, 3).join(', ') + '). Kendi görselinizi yükleyebilirsiniz.', 'err');
+      dirty = true; draw(); toast(res.n + ' görsel eklendi. "Mizanpajı yeniden oluştur ve ön izle" ile sayfayı görün, sonra kaydedin.');
+    };
     $('#e-img').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       const id = await guard(async () => Store.putBlob(await toJpeg(f), 'image/jpeg'), 'Görsel yükleniyor…');
-      if (id) { blocks.push({ type: 'image', blob: id, caption: '' }); dirty = true; draw(); toast('Görsel yazının sonuna eklendi. "Yukarı al" ile yerini değiştirebilirsiniz.'); }
+      if (id) { const yeni = { type: 'image', blob: id, caption: '' }, d = dolgu(); if (d) blocks.splice(blocks.indexOf(d), 0, yeni); else blocks.push(yeni); dirty = true; draw(); toast('Görsel yazının sonuna eklendi. "Yukarı al" ile yerini değiştirebilirsiniz.'); }
     };
     $('#e-word').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
