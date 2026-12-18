@@ -1022,15 +1022,124 @@ Views.dergi = main => {
 };
 
 /* --- Yayına al --- */
+/* Kapak sayfasının SVG çıktısını site için JPEG görsele çevirir. */
+async function svgToJpeg(svgText, genislik = 1240) {
+  /* Dizgi motorunun SVG'si betik içerdiği için XML olarak değil HTML olarak ayrıştırılır; betikler atılır. */
+  const doc = new DOMParser().parseFromString(svgText, 'text/html'), sv = doc.querySelector('svg');
+  if (!sv) throw new Error('Kapak görseli üretilemedi.');
+  let vb = (sv.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
+  if (vb.length !== 4 || !vb[2]) { const g = sv.querySelector('.typst-page'); vb = [0, 0, Number(g && g.getAttribute('data-page-width')) || 595, Number(g && g.getAttribute('data-page-height')) || 842]; sv.setAttribute('viewBox', vb.join(' ')); }
+  const h = Math.round(genislik * vb[3] / vb[2]);
+  sv.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); sv.setAttribute('width', genislik); sv.setAttribute('height', h);
+  sv.querySelectorAll('script, foreignObject, style').forEach(x => { if (x.tagName.toLowerCase() !== 'style' || /@import|url\(/.test(x.textContent)) x.remove(); });
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(sv)], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const cv = document.createElement('canvas'); cv.width = genislik; cv.height = h;
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, genislik, h); cx.drawImage(img, 0, 0, genislik, h);
+    const bl = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9));
+    if (!bl || bl.size < 5000) throw new Error('Kapak görseli üretilemedi.');
+    return { bytes: new Uint8Array(await bl.arrayBuffer()), w: genislik, h };
+  } finally { URL.revokeObjectURL(url); }
+}
+/* Site arka ucu (Wix http-functions): yalnızca yetkili editörün üye belirteciyle çalışır. */
+const SiteApi = {
+  taban() { return window.WIX_PANEL.fn + (new URLSearchParams(location.search).has('gelistirme') ? '-dev' : ''); },
+  async cagir(ad, body) {
+    let r;
+    try { r = await WixAuth.client.fetchWithAuth(this.taban() + '/' + ad, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method: 'GET' }); }
+    catch (e) { throw new Error('Siteye ulaşılamadı. İnternet bağlantınızı kontrol edin; sorun sürerse sitenin yayın ayarı eksik olabilir.'); }
+    WixAuth.persist();
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 403) throw new Error('Bu hesabın web sitesinde yayın yapma yetkisi yok.');
+    if (r.status === 404) throw new Error('Sitenin yayın servisi bulunamadı. Site yöneticisinin Wix\'te siteyi yayımlaması gerekiyor.');
+    if (!r.ok) throw new Error(j.hata || ('Site hatası (' + r.status + ').'));
+    return j;
+  },
+  async yukle(bytes, dosyaAdi, mime, sayi) {
+    const { uploadUrl } = await this.cagir('yukleme', { dosyaAdi, mime, boyut: bytes.length, sayi });
+    const r = await fetch(uploadUrl + (uploadUrl.includes('?') ? '&' : '?') + 'filename=' + encodeURIComponent(dosyaAdi), { method: 'PUT', headers: { 'Content-Type': mime }, body: bytes });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.file || !j.file.id) throw new Error('"' + dosyaAdi + '" siteye yüklenemedi (' + r.status + ').');
+    return j.file;
+  }
+};
 Views.yayin = main => {
+  if (Store.wix && window.WIX_PANEL.fn) return yayinOtomatik(main);
+  return yayinElle(main);
+};
+function yayinOtomatik(main) {
+  const is = issueOf(State.aktifSayi), onayli = onayliYazilar(is.sayi);
+  const bey = onayli.find(a => { const au = authorById(a.yazarId); return normName(au ? au.ad : a.yazarAd) === normName(State.ayar.kunye.gyy); }) || null;
+  const ayAd = is.ay.charAt(0) + is.ay.slice(1).toLocaleLowerCase('tr');
+  const etiket = `${ayAd} ${is.yil}- ${is.sayi}.SAYI`;
+  const adimlar = ['Yayın yetkisi denetleniyor', 'Dergi PDF\'i hazırlanıyor', 'Kapak görseli hazırlanıyor', 'PDF siteye yükleniyor', 'Kapak görseli siteye yükleniyor', 'Ana sayfa ve Tüm Sayılar güncelleniyor', 'Panelde sayı kapatılıyor'];
+  main.innerHTML = `<h1>Web Sitesini Yayına Al</h1>
+  <section class="card"><h2>Sayı ${esc(is.sayi)} – ${esc(is.ay)} ${esc(is.yil)} · Cilt ${esc(ciltFor(is))}</h2>
+    <p>Düğmeye bastığınızda panel şunları kendiliğinden yapar:</p>
+    <ul><li>Derginin PDF'ini ve kapak görselini web sitesine yükler.</li>
+      <li>Ana sayfadaki kapağı ve "Tüm Sayılar" kaydını yeni sayıyla günceller.</li>
+      <li>"Baş Editör Yazısı" bölümünü günceller: ${bey ? `<b>${esc(bey.baslik)}</b> (${esc(etiket)})` : `bu sayıda ${esc(State.ayar.kunye.gyy)} imzalı onaylı yazı bulunamadığı için bölüm <b>değiştirilmez</b>`}.</li>
+      <li>Sayıyı panelde "Yayınlandı" olarak işaretler ve bir sonraki sayıya (${is.sayi + 1}) geçer.</li></ul>
+    <p class="meta">${onayli.length} onaylı yazı yayımlanacak. Değişiklik sitede hemen görünür; Wix'e girmeniz gerekmez.</p>
+    <div class="row"><button class="btn primary big" id="y-oto"${onayli.length ? '' : ' disabled'}>Web Sitesinde Yayınla</button></div>
+    ${onayli.length ? '' : '<p class="note">Bu sayıda onaylı yazı yok. Önce yazıları onaylayın.</p>'}
+    <ol class="steps" id="y-adimlar" hidden>${adimlar.map((t, i) => `<li data-i="${i}">${esc(t)} <b class="durum"></b></li>`).join('')}</ol>
+    <p id="y-sonuc" role="status"></p></section>
+  <details class="card"><summary>Otomatik yayın çalışmazsa: elle yapılacaklar</summary><div id="y-elle"></div></details>`;
+  yayinElle($('#y-elle'), true);
+  $('#y-oto').onclick = async () => {
+    if (!(await confirmBox(`Sayı ${is.sayi} web sitesinde yayımlanacak: ana sayfa ve Tüm Sayılar hemen güncellenir. Devam edilsin mi?`, 'Evet, yayınla'))) return;
+    const liste = $('#y-adimlar'), sonuc = $('#y-sonuc'), dugme = $('#y-oto'); liste.hidden = false; dugme.disabled = true; sonuc.textContent = '';
+    const isaret = (i, t, hata) => { const b = $(`li[data-i="${i}"] .durum`, liste); b.textContent = t; b.style.color = hata ? '#8a1c1c' : ''; };
+    let adim = 0;
+    try {
+      isaret(0, '…'); await SiteApi.cagir('kimim'); isaret(0, '✓');
+      adim = 1; isaret(1, '…');
+      const out = (State.lastPdf && State.lastPdf.sayi === is.sayi) ? State.lastPdf : await buildIssue(is.sayi, { pdf: true });
+      isaret(1, `✓ (${(out.pdf.length / 1048576).toFixed(1)} MB)`);
+      adim = 2; isaret(2, '…');
+      let kapak;
+      if (is.kapakMod === 'image' && is.kapakGorsel) { const bl = await Store.getBlob(is.kapakGorsel); const bm = await createImageBitmap(new Blob([bl.bytes], { type: 'image/jpeg' })); kapak = { bytes: bl.bytes, w: bm.width, h: bm.height }; }
+      else kapak = await svgToJpeg((await buildCover(is, is.kapakVaryant || 2, { svg: true })).svg);
+      isaret(2, '✓');
+      adim = 3; isaret(3, '…'); const pdfDosya = await SiteApi.yukle(out.pdf, `${is.sayi}. Sayı Aksarayın Hafızası.pdf`, 'application/pdf', is.sayi); isaret(3, '✓');
+      adim = 4; isaret(4, '…'); const kapakDosya = await SiteApi.yukle(kapak.bytes, `${is.sayi}. Sayı Kapak.jpg`, 'image/jpeg', is.sayi); isaret(4, '✓');
+      adim = 5; isaret(5, '…');
+      let bas = null;
+      if (bey) {
+        const blocks = await Store.getJSON(bey.icerik) || [];
+        const ps = blocks.filter(b => b.type === 'par' || b.type === 'heading').map(b => (b.runs || []).map(r => r.t || '').join('').trim()).filter(Boolean);
+        const sec = []; let n = 0; for (const t of ps) { if (n > 0 && n + t.length > 9000) break; sec.push(t); n += t.length; }
+        const au = authorById(bey.yazarId);
+        bas = { baslik: bey.baslik, etiket, yazar: trUpper(au ? au.ad : (bey.yazarAd || State.ayar.kunye.gyy)), metin: sec.join('\n\n').slice(0, 19000) };
+      }
+      const yanit = await SiteApi.cagir('yayinla', { sayi: is.sayi, cilt: Number(ciltFor(is)), ay: ayAd, yil: Number(is.yil), pdfDosya: pdfDosya.id, kapak: { id: kapakDosya.id, w: kapak.w, h: kapak.h }, bas });
+      isaret(5, '✓');
+      adim = 6; isaret(6, '…');
+      const rec = { ...is, durum: 'Yayınlandı', yayin: Date.now(), pdfUrl: yanit.pdfUrl }; await Store.set('sayilar', rec.id, rec);
+      const i = State.issues.findIndex(x => String(x.id) === rec.id); if (i >= 0) State.issues[i] = rec; else State.issues.push(rec);
+      for (const a of articlesOf(is.sayi)) if (['Onaylandı', 'Yayına Hazır'].includes(a.durum)) { a.durum = 'Yayınlandı'; await Store.set('yazilar', a.id, a); }
+      State.aktifSayi = is.sayi + 1; await Store.set('durum', 'genel', { aktifSayi: State.aktifSayi });
+      isaret(6, '✓');
+      sonuc.innerHTML = `<b>Sayı ${esc(is.sayi)} yayımlandı.</b> <a href="https://www.aksarayinhafizasi.com" target="_blank" rel="noopener">Web sitesini aç</a> · <a href="${esc(yanit.pdfUrl)}" target="_blank" rel="noopener">Sayının PDF'i</a><br><span class="meta">Site birkaç dakika eski hâlini gösterebilir; sayfayı yenileyin.</span>`;
+      toast('Sayı web sitesinde yayımlandı.');
+    } catch (e) {
+      console.error(e); isaret(adim, '✗ ' + (e.message || 'Hata'), true); dugme.disabled = false;
+      sonuc.innerHTML = `<span style="color:#8a1c1c">Yayın tamamlanmadı: ${esc(e.message || 'bilinmeyen hata')}</span> ${adim >= 5 ? '' : 'Web sitesinde hiçbir şey değişmedi; yeniden deneyebilirsiniz.'}`;
+    }
+  };
+}
+function yayinElle(main, gomulu) {
+
   const is = issueOf(State.aktifSayi), lp = State.lastPdf && State.lastPdf.sayi === is.sayi ? State.lastPdf : null;
   // Baş editör yazısı: sayıdaki sıraya göre, genel yayın yönetmeninin ilk onaylı yazısı
   const bey = onayliYazilar(is.sayi).find(a => { const au = authorById(a.yazarId); return normName(au ? au.ad : a.yazarAd) === normName(State.ayar.kunye.gyy); }) || null;
   const ayAd = is.ay.charAt(0) + is.ay.slice(1).toLocaleLowerCase('tr');
   const etiket = `${ayAd} ${is.yil}- ${is.sayi}.SAYI`;
-  main.innerHTML = `<h1>Web Sitesini Yayına Al</h1>
+  main.innerHTML = `${gomulu ? '' : `<h1>Web Sitesini Yayına Al</h1>
   <section class="card warn"><h2>Bu adım henüz otomatik değil</h2>
-    <p>Panel dergiyi hazırlar; web sitesine yükleme şimdilik Wix üzerinden elle yapılır. Aşağıdaki sıra her ay aynıdır.</p></section>
+    <p>Panel dergiyi hazırlar; web sitesine yükleme şimdilik Wix üzerinden elle yapılır. Aşağıdaki sıra her ay aynıdır.</p></section>`}
   <section class="card"><h2>Sayı ${esc(is.sayi)} – ${esc(is.ay)} ${esc(is.yil)} · Cilt ${esc(ciltFor(is))}</h2>
     <p>${lp ? `Hazır PDF: ${lp.count} yazı, ${lp.authors} yazar, ${(lp.pdf.length / 1048576).toFixed(1)} MB.` : 'Bu oturumda henüz PDF oluşturulmadı. Önce "Dergi Oluştur" bölümünden dergiyi oluşturun.'}</p>
     <ol class="steps">

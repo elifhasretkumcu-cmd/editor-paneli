@@ -5,7 +5,8 @@ window.WIX_PANEL = {
   clientId: 'd04b9bf4-51f7-4e75-95c2-3e15af0942f1',
   collection: 'PanelVeri',
   api: 'https://www.wixapis.com/wix-data/v2',
-  redirectUri: 'https://elifhasretkumcu-cmd.github.io/editor-paneli/'
+  redirectUri: 'https://elifhasretkumcu-cmd.github.io/editor-paneli/',
+  fn: 'https://www.aksarayinhafizasi.com/_functions'
 };
 const WixAuth = {
   client: null,
