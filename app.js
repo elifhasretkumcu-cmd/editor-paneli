@@ -205,7 +205,7 @@ async function articleForJob(a, images) {
       const bl = b._bytes ? { bytes: b._bytes } : await Store.getBlob(b.blob);
       if (!bl) continue;
       const p = '/img/' + (b.blob || b.key) + '.jpg'; images.set(p, bl.bytes);
-      out.push({ type: 'image', src: p, caption: b.caption || '' });
+      out.push({ type: 'image', src: p, caption: b.caption || '', float: !!b.oto });
     } else out.push(b);
   }
   const au = authorById(a.yazarId);
@@ -631,7 +631,7 @@ Views['yazi-duzenle'] = async main => {
   let dirty = false, havuz = null, konular = [];
   const dolgu = () => blocks.find(b => b.type === 'imagefill');
   const havuzuHazirla = async () => { if (!havuz) { konular = gorselKonulari(a, blocks); havuz = await gorselAdaylari(konular); } return havuz; };
-  const siradaki = () => { const kullanilan = new Set((dolgu() ? dolgu().items : []).map(i => i.aday)); return (havuz || []).find(x => !kullanilan.has(x.id) && !x.denendi); };
+  const siradaki = () => { const kullanilan = new Set([...(dolgu() ? dolgu().items : []), ...blocks.filter(b => b.type === 'image')].map(i => i.aday).filter(Boolean)); return (havuz || []).find(x => !kullanilan.has(x.id) && !x.denendi); };
   const paras = () => blocks.map((b, i) => ({ b, i })).filter(x => x.b.type === 'par' || x.b.type === 'heading');
   const draw = () => {
     main.innerHTML = `<h1>Yazıyı Düzenle</h1>
@@ -646,9 +646,9 @@ Views['yazi-duzenle'] = async main => {
     <h2>Görseller</h2>
     <div id="imgs">${blocks.map((b, i) => b.type !== 'image' ? '' : `<div class="imgrow" data-i="${i}"><div class="thumb" data-blob="${esc(b.blob)}"></div>
       <div class="grow"><label>Görsel alt yazısı<input data-f="caption" value="${esc(b.caption || '')}"></label>
-        <small>Konum: ${i === 0 ? 'yazının başında' : paras().filter(p => p.i < i).length + '. paragraftan sonra'}</small></div>
-      <div class="col"><button class="btn small" data-act="up">Yukarı al</button><button class="btn small" data-act="down">Aşağı al</button><button class="btn small ghost" data-act="rm">Görseli kaldır</button></div></div>`).join('') || (dolgu() ? '' : '<p class="meta">Bu yazıda görsel yok.</p>')}</div>
-    ${dolgu() ? `<h3>Yazı sonuna eklenen görseller</h3><p class="meta">Bu görseller yazının bittiği sayfada kalan boşluğu dolduracak boyutta yerleştirilir; boşluğa göre biri ya da birkaçı kullanılır. Yazı sayfayı tam dolduruyorsa boşluk olmadığı için görsel yerleştirilmez. Fotoğrafın konuyu gerçekten gösterdiğini kaynağından kontrol edin.</p>
+        <small>Konum: ${i === 0 ? 'yazının başında' : paras().filter(p => p.i < i).length + '. paragraftan sonra'}${b.oto ? ' (metnin içinde, sütunun üstünde ya da altında)' : ''}</small>${b.kaynak ? `<small><a href="${esc(b.kaynak)}" target="_blank" rel="noopener">Kaynak sayfası (Wikimedia Commons)</a></small>` : ''}</div>
+      <div class="col"><button class="btn small" data-act="degis">Görseli değiştir</button><button class="btn small" data-act="up">Yukarı al</button><button class="btn small" data-act="down">Aşağı al</button><button class="btn small ghost" data-act="rm">Görseli kaldır</button></div></div>`).join('') || (dolgu() ? '' : '<p class="meta">Bu yazıda görsel yok.</p>')}</div>
+    ${dolgu() ? `<h3>Yazı sonundaki boşluk için görseller</h3><p class="meta">Bu görseller yalnızca yazının bittiği sayfada boşluk kalırsa, o boşluğu dolduracak boyutta yerleştirilir; boşluğa göre biri ya da ikisi kullanılır. Yazı sayfayı tam dolduruyorsa boşluk olmadığı için görsel yerleştirilmez. Fotoğrafın konuyu gerçekten gösterdiğini kaynağından kontrol edin.</p>
     <div id="dolgu">${dolgu().items.map((it, k) => `<div class="imgrow" data-k="${k}"><div class="thumb" data-blob="${esc(it.blob)}"></div>
       <div class="grow"><label>Görsel alt yazısı<input data-f="dcaption" value="${esc(it.caption || '')}"></label>${it.kaynak ? `<small><a href="${esc(it.kaynak)}" target="_blank" rel="noopener">Kaynak sayfası (Wikimedia Commons)</a></small>` : ''}</div>
       <div class="col"><button class="btn small" data-act="degistir">Görseli değiştir</button><button class="btn small ghost" data-act="drm">Görseli kaldır</button></div></div>`).join('')}</div>` : ''}
@@ -662,6 +662,12 @@ Views['yazi-duzenle'] = async main => {
       const i = +row.dataset.i;
       $('[data-f=caption]', row).onchange = e => { blocks[i].caption = e.target.value.trim(); dirty = true; };
       $('[data-act=rm]', row).onclick = () => { blocks.splice(i, 1); dirty = true; draw(); };
+      $('[data-act=degis]', row).onclick = async () => {
+        const yeni = await guard(async () => { await havuzuHazirla(); for (;;) { const x = siradaki(); if (!x) return null; x.denendi = true; try { return await adayIndir(x); } catch (err) { } } }, 'Başka bir görsel aranıyor…');
+        if (yeni === undefined) return;
+        if (!yeni) return toast('Bu yazı için başka uygun görsel bulunamadı. Kendi görselinizi yükleyebilirsiniz.', 'err');
+        blocks[i] = { type: 'image', oto: true, ...yeni }; dirty = true; draw(); toast('Görsel değiştirildi. Kaydetmeyi unutmayın.');
+      };
       $('[data-act=up]', row).onclick = () => { if (i > 0) { [blocks[i - 1], blocks[i]] = [blocks[i], blocks[i - 1]]; dirty = true; draw(); } };
       $('[data-act=down]', row).onclick = () => { if (i < blocks.length - 1) { [blocks[i + 1], blocks[i]] = [blocks[i], blocks[i + 1]]; dirty = true; draw(); } };
     });
@@ -679,14 +685,32 @@ Views['yazi-duzenle'] = async main => {
     $('#e-oto').onclick = async () => {
       const res = await guard(async () => {
         await havuzuHazirla();
-        const d = dolgu() || { type: 'imagefill', items: [] }, eklenen = [];
-        while (d.items.length < 4) { const x = siradaki(); if (!x) break; x.denendi = true; try { const it = await adayIndir(x); eklenen.push(it); d.items.push(it); } catch (err) { } }
-        if (eklenen.length && !blocks.includes(d)) blocks.push(d);
-        return { n: eklenen.length, dolu: d.items.length >= 4 };
+        const al = async () => { for (;;) { const x = siradaki(); if (!x) return null; x.denendi = true; try { return await adayIndir(x); } catch (err) { } } };
+        /* Metnin içine: uzunluğa göre en fazla üç görsel, paragraflar arasına eşit aralıkla dağıtılır. */
+        const ps = paras().filter(x => x.b.type === 'par');
+        const kelime = ps.reduce((n, x) => n + (x.b.runs || []).map(r => r.t || '').join('').split(/\s+/).length, 0);
+        const hedef = Math.max(0, Math.min(3, Math.floor(kelime / 350), ps.length - 1) - blocks.filter(b => b.type === 'image' && b.oto).length);
+        /* Her görselden sonra mizanpaj denenir: görsel yazıya yeni sayfa ekletiyorsa geri alınır. */
+        const sayfaSay = async () => { const r = await buildArticlePreview({ baslik: a.baslik, yazarId: a.yazarId, yazarAd: a.yazarAd, sayi: a.sayi, _blocks: blocks }); return (r.svg.match(/class="typst-page"/g) || []).length; };
+        const taban = hedef > 0 ? await sayfaSay() : 0;
+        const yeni = []; let sigmadi = false;
+        for (let j = 0; j < hedef; j++) {
+          const it = await al(); if (!it) break;
+          const hedefPar = ps[Math.min(ps.length - 1, Math.round((j + 1) * ps.length / (hedef + 1)) - 1)].b;
+          const blok = { type: 'image', oto: true, ...it };
+          blocks.splice(blocks.indexOf(hedefPar) + 1, 0, blok);
+          if (await sayfaSay() > taban) { blocks.splice(blocks.indexOf(blok), 1); await Store.delBlob(it.blob).catch(() => { }); sigmadi = true; break; }
+          yeni.push(it);
+        }
+        /* Yazı sonuna: sayfada kalan boşluğu dolduracak en fazla iki görsel. */
+        const d = dolgu() || { type: 'imagefill', items: [] }; let son = 0;
+        while (d.items.length < 2) { const it = await al(); if (!it) break; d.items.push(it); son++; }
+        if (son && !blocks.includes(d)) blocks.push(d);
+        return { ic: yeni.length, son, sigmadi };
       }, 'Yazıya uygun görseller aranıyor…');
       if (!res) return;
-      if (!res.n) return toast(res.dolu ? 'Yazı sonunda zaten dört görsel var. Değiştirmek için "Görseli değiştir" düğmesini kullanın.' : 'Bu yazının konusuna uygun serbest lisanslı fotoğraf bulunamadı (aranan: ' + konular.slice(0, 3).join(', ') + '). Kendi görselinizi yükleyebilirsiniz.', 'err');
-      dirty = true; draw(); toast(res.n + ' görsel eklendi. "Mizanpajı yeniden oluştur ve ön izle" ile sayfayı görün, sonra kaydedin.');
+      if (!res.ic && !res.son) return toast((dolgu() && dolgu().items.length >= 2) ? 'Bu yazıya eklenebilecek görsellerin hepsi eklenmiş. Değiştirmek için "Görseli değiştir" düğmesini kullanın.' : 'Bu yazının konusuna uygun serbest lisanslı fotoğraf bulunamadı (aranan: ' + konular.slice(0, 3).join(', ') + '). Kendi görselinizi yükleyebilirsiniz.', 'err');
+      dirty = true; draw(); toast(`${res.ic} görsel metnin içine, ${res.son} görsel yazı sonundaki boşluk için eklendi.${res.sigmadi ? ' Daha fazlası yazıya yeni sayfa ekleteceği için konmadı.' : ''} "Mizanpajı yeniden oluştur ve ön izle" ile sayfayı görün, sonra kaydedin.`);
     };
     $('#e-img').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;

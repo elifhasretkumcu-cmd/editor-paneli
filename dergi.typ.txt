@@ -101,7 +101,7 @@
         let left-col = pos.x < 1190.25 * u / 2
         let used = 0
         if rem >= 170 * u and items.len() > 0 {
-          let k = if rem > 760 * u and items.len() >= 2 { 2 } else { 1 }
+          let k = if not left-col and rem > 760 * u and items.len() >= 2 { 2 } else { 1 }
           draw(items.slice(0, k), rem, 0pt, lead)
           used = k
         }
@@ -110,6 +110,16 @@
           draw(rest, bottom-y - top-y, right-x - pos.x, top-y - pos.y)
         }
       })
+    } else if b.type == "image" and b.at("float", default: false) {
+      // Otomatik eklenen görsel: sütunun üstüne ya da altına yerleşir, metin çevresinden akar; sütun sonunda boşluk bırakmaz.
+      place(auto, float: true, clearance: 14 * u, block(width: 100%, {
+        image(b.src, width: 100%)
+        if b.at("caption", default: "") != "" {
+          v(4 * u, weak: true)
+          set par(justify: false, leading: 0.3em)
+          align(center, text(size: 8.5 * u, style: "italic", b.caption))
+        }
+      }))
     } else if b.type == "image" {
       block(width: 100%, align(center, image(b.src, width: 100%)))
       if b.at("caption", default: "") != "" {
