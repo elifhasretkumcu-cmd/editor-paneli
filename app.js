@@ -691,7 +691,7 @@ const Commons = {
       const m = ii.extmetadata || {}, v = k => this.strip(m[k] && m[k].value);
       const lisans = v('LicenseShortName'), kat = v('Categories'), acik = v('ImageDescription');
       if (!lisans || yapay.test(kat + ' ' + acik + ' ' + p.title)) continue;
-      out.push({ id: String(p.pageid), baslik: p.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, ''), kucuk: ii.thumburl, w: ii.width, h: ii.height, sayfa: ii.descriptionurl, yazar: v('Artist') || 'Bilinmiyor', lisans, aciklama: acik.slice(0, 220), buyuk: ii.thumburl.replace(/\/480px-/, '/' + Math.min(2400, ii.width) + 'px-') });
+      out.push({ id: String(p.pageid), baslik: p.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, ''), kucuk: ii.thumburl, w: ii.width, h: ii.height, sayfa: ii.descriptionurl, yazar: v('Artist') || 'Bilinmiyor', lisans, aciklama: acik.slice(0, 220), buyuk: ii.width >= 1920 ? ii.thumburl.replace(/\/\d+px-/, '/1920px-') : ii.url, orijinal: ii.url });
     }
     return out;
   },
@@ -768,7 +768,7 @@ Views.kapak = main => {
       const sec = sonuc.filter(x => isaretli.includes(x.id)); if (!sec.length) return toast('Önce en az bir fotoğraf işaretleyin.', 'err');
       const ok = await guard(async () => {
         const yeni = [];
-        for (const x of sec) { const r = await fetch(x.buyuk); if (!r.ok) continue; const blob = await Store.putBlob(await toJpeg(await r.blob(), 2400, 0.88), 'image/jpeg'); yeni.push({ blob, kredi: Commons.kredi(x), sayfa: x.sayfa }); }
+        for (const x of sec) { let r = await fetch(x.buyuk).catch(() => null); if ((!r || !r.ok) && x.orijinal !== x.buyuk) r = await fetch(x.orijinal).catch(() => null); if (!r || !r.ok) continue; const blob = await Store.putBlob(await toJpeg(await r.blob(), 2400, 0.88), 'image/jpeg'); yeni.push({ blob, kredi: Commons.kredi(x), sayfa: x.sayfa }); }
         if (!yeni.length) throw new Error('Fotoğraflar indirilemedi.');
         is.kapakFotolar = yeni.slice(0, 5); await persist(); return true;
       }, 'Fotoğraflar indiriliyor…');
