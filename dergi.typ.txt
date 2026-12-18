@@ -1,0 +1,292 @@
+// Aksaray'ın Hafızası – dergi şablonu "sayi-51"
+// Bütün ölçüler 51. sayının PDF'inden alınmıştır (pt), s ölçeği ile çarpılır. 1.0 = Canva özgün boyutu, 0.5 = A4.
+#let job = json("/job.json")
+#let s = job.at("scale", default: 0.5)
+#let u = s * 1pt
+#let meta = job.meta
+#let T = (bg: rgb("#F8F3E6"), ink: rgb("#4A4035"), tan: rgb("#D2B48C"), red: rgb("#751417"),
+  gold: rgb("#E8B54A"), font: "TeX Gyre Pagella", sans: "Lato", body: 17 * u, pitch: 23.24 * u)
+#let first-page = job.at("first_page", default: 1)
+
+#let chrome() = {
+  place(top + left, dx: 544.2 * u, dy: 48 * u, image("/assets/logo.png", width: 102 * u))
+  place(top + left, dx: 232.8 * u, dy: 97.3 * u, rect(width: 289.3 * u, height: 1.5 * u, fill: T.ink))
+  place(top + left, dx: 668.2 * u, dy: 97.3 * u, rect(width: 283.5 * u, height: 1.5 * u, fill: T.ink))
+  set text(font: T.font, size: 10 * u, fill: T.ink, top-edge: "ascender")
+  place(top + left, dx: 131.2 * u, dy: 91 * u, [Cilt: #meta.cilt / Sayı: #meta.sayi])
+  place(top + right, dx: -142.8 * u, dy: 91 * u, [#meta.ay / #meta.yil])
+  place(top + left, dx: 340.8 * u, dy: 1603.6 * u, rect(width: 222 * u, height: 1.5 * u, fill: T.tan))
+  place(top + left, dx: 627.4 * u, dy: 1603.6 * u, rect(width: 222 * u, height: 1.5 * u, fill: T.tan))
+  place(top + left, dx: 573.1 * u, dy: 1582.4 * u,
+    rotate(45deg, rect(width: 44 * u, height: 44 * u, fill: T.tan.lighten(35%), stroke: 1.5 * u + T.tan)))
+  context place(top + center, dy: 1591 * u,
+    text(size: 25.1 * u, weight: "bold", top-edge: "ascender", str(first-page + here().page() - 1)))
+}
+
+#set document(title: "Aksaray'ın Hafızası – Sayı " + str(meta.sayi), author: "Aksaray'ın Hafızası")
+#set page(width: 1190.25 * u, height: 1683.75 * u, fill: T.bg, columns: 2,
+  margin: (left: 119 * u, right: 119 * u, top: 176 * u, bottom: 118.6 * u), background: chrome())
+#set columns(gutter: 99.6 * u)
+#set text(font: T.font, size: T.body, lang: "tr", hyphenate: false, top-edge: 0.8em, bottom-edge: -0.2em)
+#set par(justify: true, leading: T.pitch - T.body, spacing: 2 * T.pitch - T.body)
+#set footnote.entry(separator: line(length: 30%, stroke: 0.6 * u + T.ink), gap: 6 * u)
+#show footnote.entry: set text(size: 14 * u)
+#show heading: it => place(hide(it.body))   // headings exist only to create PDF bookmarks
+
+#let run(r) = {
+  if "fn" in r { footnote(r.fn.map(x => x.at("t", default: "")).join()) } else {
+    let parts = r.t.split("\n")
+    let body = parts.enumerate().map(((i, p)) => if i > 0 { linebreak() + p } else { p }).join()
+    let c = text(weight: if r.s.contains("b") { "bold" } else { "regular" },
+                 style: if r.s.contains("i") { "italic" } else { "normal" }, body)
+    if r.s.contains("u") { c = underline(c) }
+    if r.s.contains("^") { c = super(c) }
+    if "url" in r { c = link(r.url, c) }
+    c
+  }
+}
+#let runs(rs) = rs.map(run).join()
+
+#let article(art, idx) = {
+  let has-photo = art.at("photo", default: none) != none
+  let n = art.title.clusters().len()
+  let title-size = if n > 110 { 16.5 } else if n > 70 { 19.5 } else { 23.3 }
+  counter(footnote).update(0)
+  place(top, scope: "parent", float: true, clearance: 0pt, block(width: 100%, height: 305.6 * u, {
+    [#heading(level: 1, art.title) #label("yazi-" + str(idx))]
+    place(top + left, dx: (if has-photo { 80 } else { 278.1 }) * u, dy: 21 * u, block(width: 396 * u, height: 148 * u, {
+      image("/assets/titleframe.png", width: 396 * u, height: 148 * u, fit: "stretch")
+      place(center + horizon, block(width: 318 * u, {
+        set par(justify: false, leading: 0.38em)
+        set align(center)
+        text(size: title-size * u, weight: "bold", art.title)
+      }))
+    }))
+    if has-photo {
+      place(top + left, dx: 678 * u, dy: -8 * u,
+        box(clip: true, radius: 18 * u, stroke: 3 * u + white,
+          image(art.photo, width: 221 * u, height: 266 * u, fit: "cover")))
+    }
+    place(top + center, dy: 224.6 * u, text(size: 20 * u, weight: "bold", style: "italic", art.author))
+  }))
+  for b in art.blocks {
+    if b.type == "image" {
+      block(width: 100%, align(center, image(b.src, width: 100%)))
+      if b.at("caption", default: "") != "" {
+        align(center, text(weight: "bold", style: "italic", b.caption))
+      }
+    } else if b.type == "space" {
+      v(T.pitch, weak: true)
+    } else if b.type == "table" {
+      block(width: 100%, {
+        set par(justify: false)
+        set text(size: 14 * u)
+        table(columns: b.rows.at(0).len(), stroke: 0.6 * u + T.ink, inset: 6 * u,
+          ..b.rows.map(row => row.map(c => [#runs(c)])).flatten())
+      })
+    } else if b.type == "heading" {
+      block(sticky: true, runs(b.runs.map(r => if "t" in r { (..r, s: r.s + "bi") } else { r })))
+    } else {
+      let verse = b.at("verse", default: false)
+      set align(if b.align == "right" { right } else if b.align == "center" { center } else { left })
+      let body = par(justify: b.align == "justify" and not verse, runs(b.runs))
+      if b.at("quote", default: false) { pad(left: 18 * u, text(style: "italic", body)) }
+      else if verse { block(breakable: false, body) } else { body }
+    }
+  }
+}
+
+// ---------- KAPAK ----------
+// Beş düzen, önceki sayıların kapaklarından alınmıştır: 1 sarı şerit (47–49), 2 alt liste (51),
+// 3 mavi bant (44), 4 koyu sayfa (46), 5 büyük manşet (52). Metinler yalnızca editörün başlıklarıdır.
+#let W = 1190.25 * u
+#let H = 1683.75 * u
+#let helv = "TeX Gyre Heros"
+#let sari = rgb("#FFD400")
+#let ust-yazi = "CİLT: " + str(meta.cilt) + "    SAYI: " + str(meta.sayi) + "    " + meta.ay + "-" + str(meta.yil)
+#let golge(dx: 2, f) = block(width: 100%, { place(top + left, dx: dx * u, dy: dx * u, block(width: 100%, f(rgb(0, 0, 0, 210)))); f(none) })
+#let foto(c, y, h: none) = {
+  let hh = if h == none { H - y } else { h }
+  if c.at("image", default: none) != none { place(top + left, dy: y, image(c.image, width: W, height: hh, fit: "cover")) }
+  else { place(top + left, dy: y, rect(width: W, height: hh, fill: rgb("#6f6658"))) }
+}
+#let bas-sari() = {
+  place(top + left, image("/assets/masthead-sari.jpg", width: W))
+  place(top + left, dy: 274 * u, rect(width: W, height: 42 * u, fill: black))
+  set text(font: helv, weight: "bold", size: 18 * u, fill: white, top-edge: "cap-height", bottom-edge: "baseline")
+  place(top + left, dx: 14 * u, dy: 288 * u, "KÜLTÜR, SANAT, EDEBİYAT, TARİH DERGİSİ")
+  place(top + right, dx: -14 * u, dy: 288 * u, ust-yazi)
+}
+#let bas-altin() = {
+  place(top + left, image("/assets/masthead.jpg", width: W))
+  place(top + left, dy: 298 * u, rect(width: W, height: 44 * u, fill: black))
+  set text(font: T.sans, weight: "bold", top-edge: "cap-height", bottom-edge: "baseline")
+  place(top + left, dx: 50 * u, dy: 311 * u, text(size: 19 * u, fill: white, tracking: 3.2 * u, "KÜLTÜR, SANAT, EDEBİYAT VE TARİH DERGİSİ"))
+  place(top + right, dx: -50 * u, dy: 311 * u, text(size: 19 * u, fill: T.gold, tracking: 1 * u,
+    "CİLT " + str(meta.cilt) + "  ·  SAYI " + str(meta.sayi) + "  ·  " + meta.ay + " " + str(meta.yil)))
+}
+#let alt-serit() = {
+  place(bottom + left, rect(width: W, height: 66 * u, fill: black))
+  set text(font: T.sans, weight: "bold", top-edge: "cap-height", bottom-edge: "baseline")
+  place(bottom + left, dx: 80 * u, dy: -24 * u, text(size: 20 * u, fill: white, tracking: 5 * u, "AKSARAY'IN HAFIZASI"))
+  place(bottom + right, dx: -50 * u, dy: -24 * u, text(size: 19 * u, fill: T.gold, "https://www.aksarayinhafizasi.com"))
+}
+
+#let kapak1(c, hs) = {            // sarı şerit: başlıklar fosforlu şerit içinde, sol üstte
+  foto(c, 316 * u); bas-sari()
+  place(top + left, dx: 44 * u, dy: 380 * u, block(width: 860 * u, {
+    set par(justify: false, leading: 16 * u, spacing: 12 * u)
+    set text(font: helv, top-edge: "cap-height", bottom-edge: "baseline")
+    for h in hs {
+      block(below: 12 * u, highlight(fill: sari, extent: 9 * u, top-edge: 1.05em, bottom-edge: -0.32em,
+        text(size: 35 * u, weight: "bold", fill: black, h.t)))
+      block(below: 44 * u, inset: (left: 6 * u), highlight(fill: rgb(0, 0, 0, 150), extent: 7 * u, top-edge: 1.0em, bottom-edge: -0.3em,
+        text(size: 28 * u, weight: "bold", style: "italic", fill: white, h.ap)))
+    }
+  }))
+}
+#let kapak2(c, hs) = {            // alt liste: altın başlık, başlıklar sol altta ince çizgiyle
+  foto(c, 300 * u); bas-altin()
+  place(bottom + left, rect(width: W, height: 700 * u, fill: gradient.linear(rgb(0, 0, 0, 0), rgb(0, 0, 0, 205), angle: 90deg)))
+  place(bottom + left, dx: 80 * u, dy: -112 * u, block(width: 800 * u, {
+    set par(justify: false, leading: 9 * u, spacing: 0pt)
+    for h in hs {
+      block(below: 20 * u, stroke: (left: 2.5 * u + rgb("#d8c9a0")), inset: (left: 16 * u, y: 3 * u), {
+        text(font: T.font, size: 35 * u, weight: "bold", fill: white, h.t)
+        linebreak()
+        text(font: T.sans, size: 19 * u, weight: "bold", fill: rgb("#e6d9b8"), tracking: 2.2 * u, h.a)
+      })
+      line(length: 100%, stroke: 0.7 * u + rgb(255, 255, 255, 90)); v(16 * u)
+    }
+  }))
+  alt-serit()
+}
+#let kapak3(c, hs) = {            // mavi bant: başlıklar altta iki sütun
+  foto(c, 316 * u, h: 940 * u); bas-sari()
+  place(bottom + left, rect(width: W, height: 450 * u, fill: gradient.linear(rgb("#1e63e9"), rgb("#2f7bf0"), rgb("#dfeaff"), angle: 90deg)))
+  place(top + left, dx: 60 * u, dy: 1270 * u, block(width: W - 120 * u, {
+    set par(justify: false, leading: 8 * u, spacing: 8 * u)
+    set text(font: helv)
+    let hf = calc.ceil(hs.len() / 2)
+    let item(h, al) = block(below: 30 * u, width: 100%, align(al, {
+      text(size: 30 * u, weight: "bold", fill: sari, h.t)
+      parbreak()
+      text(size: 25 * u, fill: white, h.ap)
+    }))
+    grid(columns: (1fr, 1fr), column-gutter: 50 * u,
+      hs.slice(0, hf).map(h => item(h, left)).join(), hs.slice(hf).map(h => item(h, right)).join())
+  }))
+}
+#let kapak4(c, hs) = {            // koyu sayfa: büyük manşet sağ üstte, diğerleri kutucuklarda
+  place(top + left, rect(width: W, height: H, fill: rgb("#1d1d1f")))
+  if c.at("image", default: none) != none {
+    place(top + right, dy: 316 * u, image(c.image, width: 800 * u, height: H - 316 * u, fit: "cover"))
+    place(top + left, dx: 390 * u, dy: 316 * u, rect(width: 330 * u, height: H - 316 * u,
+      fill: gradient.linear(rgb("#1d1d1f"), rgb(29, 29, 31, 0))))
+  }
+  bas-sari()
+  let teal = rgb("#2fb7ae")
+  if hs.len() > 0 {
+    place(top + right, dx: -60 * u, dy: 372 * u, block(width: 640 * u, {
+      set align(center); set par(justify: false, leading: 14 * u, spacing: 18 * u)
+      text(font: "TeX Gyre Termes", size: 34 * u, weight: "bold", style: "italic", fill: teal, hs.at(0).ap)
+      parbreak()
+      text(font: T.font, size: 58 * u, fill: white, hs.at(0).t)
+    }))
+  }
+  place(top + left, dx: 50 * u, dy: 700 * u, block(width: 500 * u, {
+    set par(justify: false, leading: 17 * u, spacing: 0pt)
+    for h in hs.slice(calc.min(1, hs.len())) {
+      block(below: 20 * u, highlight(fill: teal, extent: 9 * u, top-edge: 1.05em, bottom-edge: -0.32em,
+        text(font: helv, size: 32 * u, weight: "bold", fill: white, top-edge: "cap-height", bottom-edge: "baseline", h.t)))
+      block(below: 60 * u, inset: (left: 6 * u), highlight(fill: white, extent: 7 * u, top-edge: 1.0em, bottom-edge: -0.3em,
+        text(font: "TeX Gyre Termes", size: 29 * u, weight: "bold", style: "italic", fill: rgb("#c0392b"), top-edge: "cap-height", bottom-edge: "baseline", h.ap)))
+    }
+  }))
+}
+#let kapak5(c, hs) = {            // büyük manşet: ilk yazı büyük, diğerleri altın çizgili liste
+  foto(c, 300 * u); bas-altin()
+  place(top + right, dy: 342 * u, rect(width: 640 * u, height: H - 342 * u - 66 * u, fill: rgb(12, 22, 34, 185)))
+  place(top + right, dx: -50 * u, dy: 400 * u, block(width: 540 * u, {
+    set align(left)
+    set par(justify: false, leading: 12 * u, spacing: 0pt)
+    if hs.len() > 0 {
+      let n = hs.at(0).t.clusters().len()
+      block(below: 20 * u, text(font: T.font, weight: "bold", fill: rgb("#f4ead2"),
+        size: (if n > 60 { 46 } else if n > 34 { 60 } else { 84 }) * u, hs.at(0).t))
+      block(below: 60 * u, text(font: T.font, size: 28 * u, style: "italic", fill: T.gold, hs.at(0).ap))
+    }
+    for h in hs.slice(calc.min(1, hs.len())) {
+      block(below: 16 * u, stroke: (left: 3 * u + T.gold), inset: (left: 16 * u, y: 2 * u), {
+        text(font: T.font, size: 30 * u, weight: "bold", fill: white, h.t); linebreak()
+        text(font: T.font, size: 23 * u, style: "italic", fill: rgb("#d9c58f"), h.ap)
+      })
+      line(length: 100%, stroke: 0.8 * u + T.gold); v(18 * u)
+    }
+  }))
+  alt-serit()
+}
+#let cover(c) = {
+  if c.mode == "image" {
+    page(columns: 1, margin: 0pt, background: none, fill: T.bg,
+      align(center + horizon, image(c.image, width: 1142 * u, height: 1633 * u, fit: "cover")))
+  } else {
+    let hs = c.at("headlines", default: ())
+    let v = c.at("variant", default: 2)
+    page(columns: 1, margin: 0pt, background: none, fill: black, {
+      if v == 1 { kapak1(c, hs) } else if v == 3 { kapak3(c, hs) } else if v == 4 { kapak4(c, hs) } else if v == 5 { kapak5(c, hs) } else { kapak2(c, hs) }
+    })
+  }
+}
+
+// ---------- KÜNYE ----------
+#let kunye(k) = page(columns: 1, {
+  set align(center)
+  set par(justify: false, leading: 10 * u, spacing: 0pt)
+  set text(fill: T.ink)
+  v(60 * u)
+  text(font: T.sans, weight: 900, size: 76.6 * u, fill: T.red, top-edge: "cap-height", bottom-edge: "baseline")[YAYIN\ KURULU]
+  v(95 * u)
+  text(size: 42.4 * u, weight: "bold", k.at("gyy_unvan", default: "GENEL YAYIN YÖNETMENİ"))
+  v(14 * u)
+  text(size: 32.1 * u, k.gyy)
+  v(56 * u)
+  text(size: 32.1 * u, weight: "bold", "YAYIN KURULU")
+  for m in k.kurul { v(56 * u); text(size: 32.1 * u, m) }
+  v(56 * u)
+  text(size: 32.1 * u, weight: "bold", "ADRES VE E-POSTA")
+  v(56 * u)
+  for a in k.adres { text(size: 32.1 * u, a); v(16 * u) }
+})
+
+// ---------- İÇİNDEKİLER ----------
+#let contents(arts) = page(columns: 1, {
+  place(top + left, dx: 111 * u, dy: -6 * u, image("/assets/icindekiler.png", width: 730 * u))
+  place(top + right, dx: -30 * u, dy: 276 * u, text(size: 51.8 * u, weight: "bold", fill: T.ink, str(meta.sayi) + ".SAYI"))
+  v(365 * u)
+  let n = arts.len()
+  let half = calc.ceil(n / 2)
+  let fs = if n > 30 { 13.5 } else if n > 26 { 15 } else { 16.4 }
+  let entry(i, a) = block(below: (if n > 30 { 16 } else { 22 }) * u, breakable: false, {
+    set align(center)
+    set par(justify: false, leading: 5 * u, spacing: 5 * u)
+    link(label("yazi-" + str(i)), text(size: fs * u, weight: "bold", str(i + 1) + ") " + a.title))
+    parbreak()
+    text(size: fs * u, a.author_plain)
+  })
+  grid(columns: (1fr, 1fr), column-gutter: 60 * u,
+    arts.slice(0, half).enumerate().map(((i, a)) => entry(i, a)).join(),
+    arts.slice(half).enumerate().map(((i, a)) => entry(i + half, a)).join())
+})
+
+// ---------- BELGE ----------
+#if job.mode == "cover" { cover(job.cover) }
+#if job.mode == "issue" {
+  if job.cover.mode != "none" { cover(job.cover) }
+  kunye(job.kunye)
+  contents(job.articles)
+}
+#for (i, a) in job.articles.enumerate() {
+  if i > 0 or job.mode == "issue" { pagebreak(weak: true) }
+  article(a, i)
+}

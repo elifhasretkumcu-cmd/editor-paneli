@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Aksaray'ın Hafızası – Editör Paneli</title>
+<meta name="claude:search" content="Aksaray'ın Hafızası dergisi için Türkçe editör paneli. Editör Word dosyalarını yükler, yazarları ve yazıları yönetir, dergi sayfalarının ön izlemesini görür ve kapak, künye ve içindekiler ile tam dergi PDF'ini oluşturur. Krem ve bordo renkli, büyük düğmeli sade bir yönetim sayfası; dergi mizanpaj ve yayın hazırlama aracı.">
+<style>
+:root{--bg:#F8F3E6;--card:#fffdf7;--ink:#241d15;--mute:#5d5245;--line:#d9cdb4;--acc:#751417;--acc-ink:#fff;--gold:#b8892b;--ok:#1f6b3a;--warn:#8a5a00;--warnbg:#fff4d6}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1713;--card:#26201a;--ink:#f3ecdc;--mute:#c4b8a4;--line:#4a4035;--acc:#d9777a;--acc-ink:#1b1713;--gold:#e8b54a;--ok:#7fd49b;--warn:#f0c060;--warnbg:#3a2f16}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 Georgia,"Palatino Linotype",Palatino,serif}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--acc)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--card);border-bottom:2px solid var(--line);padding:14px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header .brand{font-size:24px;font-weight:700;color:var(--ink);text-decoration:none;margin-right:auto}
+header .brand small{display:block;font-size:18px;font-weight:400;color:var(--mute)}
+.back{display:inline-flex;margin:0 0 10px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav a{padding:9px 14px;border-radius:8px;text-decoration:none;color:var(--ink);font-size:16px;border:1px solid transparent}
+nav a:hover{border-color:var(--line)} nav a.on{background:var(--acc);color:var(--acc-ink)}
+</style>
+<header>
+  <a class="brand" href="#ana">Aksaray'ın Hafızası Editör Paneli<small>Hoş geldiniz Şaban Kumcu</small></a>
+</header>
+<style>
+main{max-width:1180px;margin:0 auto;padding:26px 24px 90px;outline:none}
+h1{font-size:32px;margin:6px 0 18px} h2{font-size:23px;margin:0 0 12px} h3{font-size:19px;margin:18px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin:0 0 20px}
+.card.warn{background:var(--warnbg);border-color:var(--gold)}
+.status{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:22px}
+.status div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.status span{display:block;font-size:15px;color:var(--mute)} .status b{display:block;font-size:30px;line-height:1.2} .status small{color:var(--mute);font-size:15px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.tile.quiet{border-style:dashed;min-height:0;padding:16px 20px} .tile.quiet b{font-size:19px;color:var(--ink)}
+.tile{display:block;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:22px 20px;text-decoration:none;color:var(--ink);min-height:118px}
+.tile:hover{border-color:var(--acc)} .tile b{display:block;font-size:22px;color:var(--acc);margin-bottom:6px} .tile span{color:var(--mute);font-size:16px}
+.hint,.meta{color:var(--mute);font-size:16px} .hint{margin-top:22px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:10px 20px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer;font-size:18px}
+.btn:hover{border-color:var(--acc)} .btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:700}
+.btn.ghost{background:transparent} .btn.danger{color:var(--acc);border-color:var(--acc);margin-left:auto}
+.btn.small{min-height:38px;padding:5px 12px;font-size:16px} .btn.big{min-height:62px;font-size:22px;padding:12px 34px}
+.btn:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px 22px} .form.four{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+label,.field>span{font-weight:700;font-size:17px} label small,.field small,td small{display:block;font-weight:400;color:var(--mute);font-size:15px}
+input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),select,textarea{display:block;width:100%;margin-top:6px;padding:11px 12px;border:2px solid var(--line);border-radius:8px;background:var(--bg);font-weight:400;min-height:48px}
+textarea{min-height:auto;resize:vertical}
+.search{max-width:360px;margin-top:0!important} .inline{display:flex;align-items:center;gap:8px} .inline select{width:auto;margin:0}
+.checks{display:flex;gap:10px 24px;flex-wrap:wrap;margin:8px 0} .checks.col{flex-direction:column} .checks label{font-weight:400;display:flex;gap:8px;align-items:flex-start}
+.checks input{width:22px;height:22px;margin-top:3px;flex:none}
+.note{background:var(--warnbg);border-left:5px solid var(--gold);padding:8px 12px;border-radius:6px;font-size:16px;margin:8px 0;color:var(--ink)}
+td .note{display:inline-block;padding:1px 8px;margin:4px 0 0}
+.drop{display:block;border:3px dashed var(--gold);border-radius:14px;padding:38px 20px;text-align:center;background:var(--card);cursor:pointer;margin-bottom:22px}
+.drop.over{background:var(--warnbg)} .drop b{display:block;font-size:26px;color:var(--acc)} .drop span{font-weight:400;color:var(--mute)} .drop input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.drop:focus-within{outline:3px solid var(--gold);outline-offset:2px}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.person{display:grid;grid-template-columns:72px 1fr;gap:6px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;align-items:center}
+.person.off{opacity:.6} .person small{display:block;color:var(--mute);font-size:15px} .person .row{grid-column:1/-1;margin:4px 0 0}
+.ph,.thumb{width:72px;height:87px;border-radius:8px;background:#e3d9c2 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:11px;color:#5d5245;text-align:center}
+.thumb{width:110px;height:82px;flex:none} .thumb.big{width:190px;height:220px}
+.cropwrap{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;margin-top:8px} #crop{border:2px solid var(--line);border-radius:10px;cursor:grab;touch-action:none}
+.mini{display:block;font-weight:400;font-size:15px;margin:10px 0} .field{grid-column:1/-1}
+.tablewrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:16px} th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top} th{font-size:15px;color:var(--mute);white-space:nowrap}
+td select{margin:0!important;min-height:40px!important;padding:5px 8px!important;width:auto!important} .nowrap{white-space:nowrap}
+.imgrow{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px} .grow{flex:1} .col{display:flex;flex-direction:column;gap:6px}
+ul.plain,ol.plain{padding-left:22px} .plain li{margin:6px 0} .plain li.off{color:var(--mute);text-decoration:line-through}
+.covers{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;margin-top:10px}
+.cover{margin:0;border:3px solid var(--line);border-radius:10px;padding:8px;background:var(--bg)} .cover.sel{border-color:var(--acc)} .cover .cv{width:100%;display:block;border-radius:4px;background:#ddd;aspect-ratio:595/842;overflow:hidden}
+.cover figcaption small{display:block;color:var(--mute);font-size:15px} .cover .row{margin:8px 0 0}
+.steps li{margin:12px 0} .okbox{border:2px solid var(--ok);border-radius:12px;padding:16px;margin-top:16px}
+#toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:10px;z-index:60;max-width:min(520px,92vw)}
+.toast{background:var(--ok);color:#fff;padding:14px 18px;border-radius:10px;font-size:17px;box-shadow:0 6px 20px rgba(0,0,0,.25)} .toast.err{background:#8c1d18}
+.overlay{position:fixed;inset:0;background:rgba(20,15,10,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
+.box{background:var(--card);border-radius:14px;padding:26px;max-width:560px;width:100%;font-size:19px}
+#busy .box{text-align:center;max-width:420px}
+#viewer{position:fixed;inset:0;background:#3b352d;z-index:40;display:flex;flex-direction:column}
+#viewer-bar{background:var(--card);padding:10px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap} #viewer-title{font-weight:700;margin-right:auto;max-width:40ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#viewer-scroll{flex:1;overflow:auto;padding:22px} #viewer-page{width:max-content;margin:0 auto}
+</style>
+<main id="main" tabindex="-1"></main>
+<div id="viewer" hidden role="dialog" aria-modal="true" aria-label="Ön izleme">
+  <div id="viewer-bar"><span id="viewer-title"></span>
+    <button class="btn small" id="viewer-prev">Önceki sayfa</button><span id="viewer-no"></span><button class="btn small" id="viewer-next">Sonraki sayfa</button>
+    <button class="btn small" id="viewer-in">Yakınlaştır</button><button class="btn small" id="viewer-out">Uzaklaştır</button>
+    <button class="btn small" id="viewer-pdf">PDF'i indir</button><button class="btn small primary" id="viewer-close">Kapat</button></div>
+  <div id="viewer-scroll"><div id="viewer-page"></div></div>
+</div>
+<div id="confirm" class="overlay" hidden role="alertdialog" aria-modal="true"><div class="box"><p id="confirm-msg"></p><div class="row"><button class="btn primary" id="confirm-yes">Evet</button><button class="btn" id="confirm-no">Vazgeç</button></div></div></div>
+<div id="busy" class="overlay" hidden><div class="box"><p id="busy-msg">Lütfen bekleyin…</p></div></div>
+<div id="toasts" aria-live="polite"></div>
+<script src="lib/jszip.min.js"></script>
+<script type="module" src="lib/typst.js"></script>
+<script src="parser.js"></script>
+<script src="arsiv.js"></script>
+<script src="lib/wix.js"></script>
+<script src="wix-backend.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
