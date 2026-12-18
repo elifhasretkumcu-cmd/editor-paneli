@@ -1044,7 +1044,8 @@ async function svgToJpeg(svgText, genislik = 1240) {
 }
 /* Site arka ucu (Wix http-functions): yalnızca yetkili editörün üye belirteciyle çalışır. */
 const SiteApi = {
-  taban() { return window.WIX_PANEL.fn + (new URLSearchParams(location.search).has('gelistirme') ? '-dev' : ''); },
+  /* Üye kimliğiyle çağrı yalnızca Wix'in bu adresi üzerinden yapılabilir; sitenin yayımlanmış sürümündeki işlevleri çalıştırır. */
+  taban() { return window.WIX_PANEL.fn; },
   async cagir(ad, body) {
     let r;
     try { r = await WixAuth.client.fetchWithAuth(this.taban() + '/' + ad, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method: 'GET' }); }

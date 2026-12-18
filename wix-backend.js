@@ -6,7 +6,7 @@ window.WIX_PANEL = {
   collection: 'PanelVeri',
   api: 'https://www.wixapis.com/wix-data/v2',
   redirectUri: 'https://elifhasretkumcu-cmd.github.io/editor-paneli/',
-  fn: 'https://www.aksarayinhafizasi.com/_functions'
+  fn: 'https://www.wixapis.com/velo/v1/http/invoke'
 };
 const WixAuth = {
   client: null,
